@@ -95,6 +95,11 @@
 
     <!-- Actions -->
     <div class="flex items-center gap-2 ml-auto">
+      <button id="btn-datamode" onclick="toggleDataMode()"
+        class="px-2.5 h-8 rounded-lg text-xs font-medium border border-gray-700 text-gray-300 hover:bg-gray-800 transition flex items-center gap-1"
+        title="Modalità dati: reale (richiede token) o stimata">
+        <span id="datamode-label">★ Reale</span>
+      </button>
       <button id="btn-token" onclick="toggleTokenPanel()"
         class="px-2.5 py-1.5 text-xs bg-gray-800 hover:bg-gray-700 border border-gray-700 rounded-lg flex items-center gap-1.5 transition font-medium">
         🔑 <span class="hidden sm:inline">Token</span>
@@ -412,6 +417,7 @@ function init() {
   state.token = cfgToken || localStorage.getItem('github_token') || '';
   // Modalità dati: 'real' (default) o 'estimated'
   state.dataMode = localStorage.getItem('ai_trend_data_mode') || 'real';
+  updateDataModeLabel();
   if (state.token) {
     document.getElementById('token-input').value = state.token;
     updateTokenIndicator(true);
@@ -1121,9 +1127,13 @@ function renderCard(repo, idx) {
     <!-- SPARKLINE + LINK -->
     <div class="flex items-end justify-between pt-3 border-t border-gray-800/70">
       <div>
-        <div title="Attività stimata (7 giorni)">${svg}</div>
-        <div class="text-[10px] text-gray-700 mt-0.5 flex items-center gap-1.5">
-          <span>7d est.</span>
+        <div title="Crescita stelle nel tempo">${svg}</div>
+        <div class="text-[10px] mt-0.5 flex items-center gap-1.5">
+          ${repo.dataMode === 'real'
+            ? '<span class="text-green-500" title="Star history reale">● reale</span>'
+            : repo.dataMode === 'partial'
+              ? '<span class="text-yellow-500" title="Reale fino a 40k stelle, recente interpolato">◐ parziale</span>'
+              : '<span class="text-gray-600" title="Crescita stimata (nessun dato reale)">○ stimato</span>'}
           <span class="text-violet-700 font-semibold">Score ${repo.trendingScore}</span>
         </div>
       </div>
@@ -1314,6 +1324,21 @@ function showToast(msg, type = 'info') {
 
 function showTokenBanner() {
   showToast('Aggiungi un token GitHub per la star history reale (icona 🔑). Uso dati stimati.', 'error');
+}
+
+function updateDataModeLabel() {
+  const el = document.getElementById('datamode-label');
+  if (el) el.textContent = state.dataMode === 'real' ? '★ Reale' : '~ Stimato';
+}
+
+function toggleDataMode() {
+  state.dataMode = state.dataMode === 'real' ? 'estimated' : 'real';
+  localStorage.setItem('ai_trend_data_mode', state.dataMode);
+  updateDataModeLabel();
+  if (state.dataMode === 'real' && !state.token) {
+    showTokenBanner();
+  }
+  showToast(`Modalità ${state.dataMode === 'real' ? 'reale' : 'stimata'} — clicca 🔄 Refresh per applicare`, 'success');
 }
 
 // ────────────────────────────────────────── FORMATTERS
