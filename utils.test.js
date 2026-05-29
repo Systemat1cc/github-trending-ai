@@ -21,6 +21,7 @@ import {
   timeAgoMs,
   applyFilters,
   samplePages,
+  starHistoryToSparkline,
 } from './utils.js';
 
 // ─── helpers ────────────────────────────────────────────────────────────────
@@ -358,5 +359,41 @@ describe('samplePages', () => {
 
   it('per totalPages enorme l\'ultima pagina è 400', () => {
     expect(samplePages(5000, 8).at(-1)).toBe(400);
+  });
+});
+
+// ─────────────────────────────────────────── starHistoryToSparkline
+describe('starHistoryToSparkline', () => {
+  it('ritorna [] con meno di 2 punti', () => {
+    expect(starHistoryToSparkline([], 8)).toEqual([]);
+    expect(starHistoryToSparkline([{ date: '2025-01-01T00:00:00Z', stars: 10 }], 8)).toEqual([]);
+    expect(starHistoryToSparkline(null, 8)).toEqual([]);
+  });
+
+  it('ritorna esattamente `points` valori', () => {
+    const hist = [
+      { date: '2025-01-01T00:00:00Z', stars: 0 },
+      { date: '2025-01-11T00:00:00Z', stars: 100 },
+    ];
+    expect(starHistoryToSparkline(hist, 8)).toHaveLength(8);
+  });
+
+  it('interpola linearmente: primo=0, ultimo=100, crescente', () => {
+    const hist = [
+      { date: '2025-01-01T00:00:00Z', stars: 0 },
+      { date: '2025-01-11T00:00:00Z', stars: 100 },
+    ];
+    const out = starHistoryToSparkline(hist, 8);
+    expect(out[0]).toBe(0);
+    expect(out.at(-1)).toBe(100);
+    for (let i = 1; i < out.length; i++) expect(out[i]).toBeGreaterThanOrEqual(out[i - 1]);
+  });
+
+  it('tutti i valori sono >= 0', () => {
+    const hist = [
+      { date: '2024-06-01T00:00:00Z', stars: 50 },
+      { date: '2025-06-01T00:00:00Z', stars: 5000 },
+    ];
+    starHistoryToSparkline(hist, 8).forEach(v => expect(v).toBeGreaterThanOrEqual(0));
   });
 });

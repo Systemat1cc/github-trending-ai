@@ -224,6 +224,49 @@ function samplePages(totalPages, sampleCount = 8) {
   return [...pages].sort((a, b) => a - b);
 }
 
+/**
+ * Interpola il numero di stelle cumulative a un dato timestamp.
+ * @param {{date:string,stars:number}[]} history - ordinata per data crescente
+ * @param {number} t - timestamp ms
+ * @returns {number}
+ */
+function interpolateStars(history, t) {
+  const first = history[0];
+  const last  = history[history.length - 1];
+  if (t <= new Date(first.date).getTime()) return first.stars;
+  if (t >= new Date(last.date).getTime())  return last.stars;
+  for (let i = 1; i < history.length; i++) {
+    const ta = new Date(history[i - 1].date).getTime();
+    const tb = new Date(history[i].date).getTime();
+    if (t >= ta && t <= tb) {
+      const frac = (tb - ta) ? (t - ta) / (tb - ta) : 0;
+      return history[i - 1].stars + (history[i].stars - history[i - 1].stars) * frac;
+    }
+  }
+  return last.stars;
+}
+
+/**
+ * Converte una star history reale in un array di `points` valori cumulativi
+ * ricampionati uniformemente sull'asse temporale (curva di crescita per sparkline).
+ *
+ * @param {{date:string,stars:number}[]} history - ordinata per data crescente
+ * @param {number} [points=8]
+ * @returns {number[]} `points` valori >= 0 (vuoto se < 2 punti)
+ */
+function starHistoryToSparkline(history, points = 8) {
+  if (!history || history.length < 2) return [];
+  const t0   = new Date(history[0].date).getTime();
+  const t1   = new Date(history[history.length - 1].date).getTime();
+  const span = (t1 - t0) || 1;
+  const out  = [];
+  for (let i = 0; i < points; i++) {
+    const t = t0 + (span * i) / (points - 1);
+    out.push(Math.max(0, Math.round(interpolateStars(history, t))));
+  }
+  return out;
+}
+
 // ─────────────────────────────────────────── EXPORTS
 
 export {
@@ -236,4 +279,5 @@ export {
   timeAgoMs,
   applyFilters,
   samplePages,
+  starHistoryToSparkline,
 };
