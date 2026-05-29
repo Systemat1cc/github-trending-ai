@@ -688,7 +688,7 @@ async function startFetch() {
 
 // ─────────────────────────────────────────── DATA PROCESSING
 
-function calcTrendingScore(repo) {
+function calcTrendingScore(repo, history = null) {
   const now        = Date.now();
   const ageMs      = Math.max(86_400_000, now - new Date(repo.created_at).getTime());
   const updatedMs  = now - new Date(repo.updated_at).getTime();
@@ -696,10 +696,12 @@ function calcTrendingScore(repo) {
   const ageInDays       = ageMs / 86_400_000;
   const daysSinceUpdate = updatedMs / 86_400_000;
 
-  const starsPerDay   = repo.stargazers_count / ageInDays;
-  const recencyBonus  = Math.max(0, 1 - daysSinceUpdate / 60);
-  const forksBonus    = Math.log10(repo.forks_count + 1) * 0.15;
-  const raw           = (Math.log10(starsPerDay + 1) * 38) * (1 + recencyBonus) + forksBonus * 8;
+  const starsPerDay  = (history && history.length >= 2)
+    ? recentStarGrowth(history, 30, now) / 30
+    : repo.stargazers_count / ageInDays;
+  const recencyBonus = Math.max(0, 1 - daysSinceUpdate / 60);
+  const forksBonus   = Math.log10((repo.forks_count || 0) + 1) * 0.15;
+  const raw          = (Math.log10(starsPerDay + 1) * 38) * (1 + recencyBonus) + forksBonus * 8;
 
   return Math.min(100, Math.max(0, Math.round(raw)));
 }
@@ -732,6 +734,58 @@ function genSparklineData(repo) {
     pts.push(Math.max(0, Math.round(avgDay * (0.35 + noise * 1.3))));
   }
   return pts;
+}
+
+// ── Star history pure helpers (mirror di utils.js — tenere in sync) ──
+function samplePages(totalPages, sampleCount = 8) {
+  const MAX = 400; // limite GitHub stargazers pagination
+  const cap = Math.min(Math.max(0, totalPages), MAX);
+  if (cap <= 0) return [];
+  if (cap <= sampleCount) return Array.from({ length: cap }, (_, i) => i + 1);
+  if (sampleCount <= 1) return [1];
+
+  const pages = new Set();
+  for (let i = 0; i < sampleCount; i++) {
+    pages.add(Math.round(1 + (i * (cap - 1)) / (sampleCount - 1)));
+  }
+  return [...pages].sort((a, b) => a - b);
+}
+
+function interpolateStars(history, t) {
+  const first = history[0];
+  const last  = history[history.length - 1];
+  if (t <= new Date(first.date).getTime()) return first.stars;
+  if (t >= new Date(last.date).getTime())  return last.stars;
+  for (let i = 1; i < history.length; i++) {
+    const ta = new Date(history[i - 1].date).getTime();
+    const tb = new Date(history[i].date).getTime();
+    if (t >= ta && t <= tb) {
+      const frac = (tb - ta) ? (t - ta) / (tb - ta) : 0;
+      return history[i - 1].stars + (history[i].stars - history[i - 1].stars) * frac;
+    }
+  }
+  return last.stars;
+}
+
+function starHistoryToSparkline(history, points = 8) {
+  if (!history || history.length < 2) return [];
+  if (points < 2) return [Math.max(0, Math.round(history[history.length - 1].stars))];
+  const t0   = new Date(history[0].date).getTime();
+  const t1   = new Date(history[history.length - 1].date).getTime();
+  const span = (t1 - t0) || 1;
+  const out  = [];
+  for (let i = 0; i < points; i++) {
+    const t = t0 + (span * i) / (points - 1);
+    out.push(Math.max(0, Math.round(interpolateStars(history, t))));
+  }
+  return out;
+}
+
+function recentStarGrowth(history, days = 30, now = Date.now()) {
+  if (!history || history.length < 2) return 0;
+  const starsNow  = interpolateStars(history, now);
+  const starsThen = interpolateStars(history, now - days * 86_400_000);
+  return Math.max(0, starsNow - starsThen);
 }
 
 function sparklineSVG(data, color) {
