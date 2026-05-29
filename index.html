@@ -507,16 +507,16 @@ function updateTokenIndicator(hasToken) {
 
 // ─────────────────────────────────────────────── GITHUB API
 
-function apiHeaders() {
-  const h = { 'Accept': 'application/vnd.github.v3+json' };
+function apiHeaders(accept = 'application/vnd.github.v3+json') {
+  const h = { 'Accept': accept };
   if (state.token) h['Authorization'] = `Bearer ${state.token}`;
   return h;
 }
 
-async function fetchWithRetry(url, attempts = 3) {
+async function fetchWithRetry(url, attempts = 3, accept) {
   for (let i = 0; i < attempts; i++) {
     try {
-      const res = await fetch(url, { headers: apiHeaders() });
+      const res = await fetch(url, { headers: apiHeaders(accept) });
 
       // Parse rate-limit headers
       const rem   = res.headers.get('X-RateLimit-Remaining');
@@ -598,6 +598,36 @@ async function fetchCategoryRepos(cat, onQueryDone) {
   return [...seen.values()]
     .sort((a, b) => b.trendingScore - a.trendingScore)
     .slice(0, maxPer);
+}
+
+/**
+ * Recupera la star history reale (campionata) di un repo via REST stargazers.
+ * @returns {Promise<{history:{date:string,stars:number}[], partial:boolean}>}
+ */
+async function fetchStarHistory(repo) {
+  const stars = repo.stargazers_count || 0;
+  if (stars === 0) return { history: [], partial: false };
+
+  const totalPages = Math.ceil(stars / 100);
+  const partial    = totalPages > 400;
+  const pages      = samplePages(totalPages, state.config.starHistorySamplePoints || 8);
+
+  const points = [];
+  for (const page of pages) {
+    const url = `https://api.github.com/repos/${repo.full_name}/stargazers?per_page=100&page=${page}`;
+    try {
+      const items = await fetchWithRetry(url, state.config.retryAttempts, 'application/vnd.github.star+json');
+      if (Array.isArray(items) && items.length && items[0].starred_at) {
+        points.push({ date: items[0].starred_at, stars: (page - 1) * 100 });
+      }
+    } catch (e) {
+      // pagina singola fallita (es. 422 account cancellati): salta il punto
+      console.warn(`stargazers page ${page} failed for ${repo.full_name}:`, e.message);
+    }
+  }
+  points.push({ date: new Date().toISOString(), stars });
+  points.sort((a, b) => new Date(a.date) - new Date(b.date));
+  return { history: points, partial };
 }
 
 // ─────────────────────────────────────────────── FETCH FLOW
