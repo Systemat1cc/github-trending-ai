@@ -100,6 +100,17 @@ window.AI_TREND_CONFIG = {
 };
 ```
 
+### Opzioni Star History
+
+In `config.js`:
+```js
+window.AI_TREND_CONFIG = {
+  realStarHistory: true,         // false = solo sparkline stimate
+  starHistorySamplePoints: 8,    // campioni (≈ richieste API) per repo
+  starHistoryCacheDays: 7,       // validità cache star history
+};
+```
+
 ### Aggiungere nuove query
 
 In `index.html`, nella sezione `CATEGORIES`, aggiungi query all'array `queries` della categoria desiderata:
@@ -116,6 +127,7 @@ Le query usano la sintassi di [GitHub Search](https://docs.github.com/en/search-
 
 ## ⚠️ Note
 
-- I **mini-grafici sparkline** mostrano un'attività stimata basata sulla crescita media storica, non dati giornalieri reali (richiederebbero centinaia di API call aggiuntive).
+- I **mini-grafici sparkline** mostrano la **crescita stelle reale** (modalità predefinita, richiede token GitHub). Senza token o in modalità "Stimato" mostrano una stima deterministica. L'indicatore su ogni card segnala `● reale` / `◐ parziale` (repo >40.000 stelle) / `○ stimato`.
+- Usa il pulsante **★ Reale / ~ Stimato** nell'header per cambiare modalità; clicca **🔄 Refresh** per applicarla. La modalità reale fa ~8 richieste API per repo al primo refresh (poi usa la cache per `starHistoryCacheDays` giorni).
 - Il **Trending Score** è un indice calcolato localmente: pesatura di stelle/giorno, recency, fork.
 - I dati vengono **cachati in localStorage** del browser per `cacheHours` ore (default: 6).

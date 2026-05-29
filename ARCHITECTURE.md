@@ -181,7 +181,7 @@ for attempt in 1..retryAttempts:
 
 ## Generazione Sparkline
 
-Poiché ottenere la cronologia giornaliera delle stelle richiederebbe una API call per ogni repo (non fattibile con rate limit), i sparkline mostrano una **serie stimata** deterministica:
+I sparkline operano in **due modalità**: reale predefinita (richiede token GitHub) e stimata come fallback. In assenza di token o di dati reali, la modalità stimata genera una **serie deterministica** per ogni repo:
 
 ```js
 // Seed: repo.id → garantisce lo stesso grafico ad ogni render
@@ -194,11 +194,38 @@ Il risultato è visivamente plausibile, coerente tra render, e non richiede API 
 
 ---
 
+## Star History Reale
+
+Modalità predefinita (richiede token GitHub). Per ogni repo si recupera una
+cronologia stelle **reale** campionando l'endpoint REST stargazers:
+
+`GET /repos/{owner}/{repo}/stargazers?per_page=100&page=N`
+con header `Accept: application/vnd.github.star+json` (espone `starred_at`).
+
+- Si campionano ~8 pagine equispaziate (`samplePages`); ogni pagina dà un punto
+  `(starred_at, (page-1)*100)`. Punto finale ancorato a `(now, stelle_attuali)`.
+- **Limite GitHub:** la paginazione stargazers è bloccata alle prime **400 pagine
+  (40.000 stelle)**. Repo ≤40k★ → curva 100% reale. Repo >40k★ → segmento recente
+  interpolato fra l'ultimo punto reale accessibile e oggi (marcati `parziale`).
+- **Cache:** per-repo in `localStorage` (`ai_trend_starhist_{id}`), TTL
+  `starHistoryCacheDays` giorni (default 7); refetch se le stelle variano >2%.
+- **Costo:** ~8 richieste/repo al primo refresh; i refresh successivi entro il TTL
+  sono serviti da cache. Senza token → fallback alla sparkline stimata.
+
+Il **Trending Score** usa la crescita reale degli ultimi 30 giorni (`recentStarGrowth`)
+quando la history è disponibile, altrimenti la formula basata su `created_at`.
+
+> **Nota manutenzione:** le funzioni pure (`samplePages`, `starHistoryToSparkline`,
+> `recentStarGrowth`, `interpolateStars`, `calcTrendingScore`) sono duplicate tra
+> `utils.js` (testato con Vitest) e `index.html` (runtime `file://`, dove gli ES
+> module sono bloccati). Vanno mantenute in sync.
+
+---
+
 ## Estensioni future (non implementate)
 
 | Feature | Complessità | Note |
 |---------|------------|------|
-| Star history reale | Alta | Richiede GitHub GraphQL API con paginazione |
 | Notifiche push | Media | Service Worker + Push API |
 | Export CSV | Bassa | Triviale da aggiungere in `downloadJSON()` |
 | Storico giornaliero automatico | Media | Richiede un cron job o servizio backend |
