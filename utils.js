@@ -268,6 +268,21 @@ function starHistoryToSparkline(history, points = 8) {
   return out;
 }
 
+/**
+ * Stima le stelle guadagnate negli ultimi `days` giorni interpolando la history.
+ *
+ * @param {{date:string,stars:number}[]} history
+ * @param {number} [days=30]
+ * @param {number} [now=Date.now()]
+ * @returns {number} >= 0
+ */
+function recentStarGrowth(history, days = 30, now = Date.now()) {
+  if (!history || history.length < 2) return 0;
+  const starsNow  = interpolateStars(history, now);
+  const starsThen = interpolateStars(history, now - days * 86_400_000);
+  return Math.max(0, starsNow - starsThen);
+}
+
 // ─────────────────────────────────────────── EXPORTS
 
 export {
@@ -281,4 +296,5 @@ export {
   applyFilters,
   samplePages,
   starHistoryToSparkline,
+  recentStarGrowth,
 };

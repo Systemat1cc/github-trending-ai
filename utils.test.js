@@ -22,6 +22,7 @@ import {
   applyFilters,
   samplePages,
   starHistoryToSparkline,
+  recentStarGrowth,
 } from './utils.js';
 
 // ─── helpers ────────────────────────────────────────────────────────────────
@@ -359,6 +360,33 @@ describe('samplePages', () => {
 
   it('per totalPages enorme l\'ultima pagina è 400', () => {
     expect(samplePages(5000, 8).at(-1)).toBe(400);
+  });
+});
+
+// ─────────────────────────────────────────── recentStarGrowth
+describe('recentStarGrowth', () => {
+  const NOW2 = new Date('2026-06-01T00:00:00Z').getTime();
+
+  it('ritorna 0 con meno di 2 punti', () => {
+    expect(recentStarGrowth([], 30, NOW2)).toBe(0);
+    expect(recentStarGrowth([{ date: '2026-05-01T00:00:00Z', stars: 10 }], 30, NOW2)).toBe(0);
+  });
+
+  it('calcola la crescita lineare negli ultimi 30 giorni', () => {
+    // da 60g fa (0 stelle) a now (600 stelle), lineare → ultimi 30g = 300
+    const hist = [
+      { date: new Date(NOW2 - 60 * 86_400_000).toISOString(), stars: 0 },
+      { date: new Date(NOW2).toISOString(),                   stars: 600 },
+    ];
+    expect(recentStarGrowth(hist, 30, NOW2)).toBeCloseTo(300, 0);
+  });
+
+  it('non ritorna mai valori negativi', () => {
+    const hist = [
+      { date: new Date(NOW2 - 10 * 86_400_000).toISOString(), stars: 100 },
+      { date: new Date(NOW2).toISOString(),                   stars: 100 },
+    ];
+    expect(recentStarGrowth(hist, 30, NOW2)).toBeGreaterThanOrEqual(0);
   });
 });
 
