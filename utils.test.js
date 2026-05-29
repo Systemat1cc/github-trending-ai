@@ -100,6 +100,25 @@ describe('calcTrendingScore', () => {
     expect(score).toBeGreaterThanOrEqual(0);
     expect(score).toBeLessThanOrEqual(100);
   });
+
+  it('senza history usa la formula attuale (retro-compatibile)', () => {
+    const repo = makeRepo();
+    expect(calcTrendingScore(repo, NOW)).toBe(calcTrendingScore(repo, NOW, null));
+  });
+
+  it('con history premia la crescita recente reale', () => {
+    const repo = makeRepo({ stargazers_count: 1000 });
+    const histAttiva = [
+      { date: new Date(NOW - 40 * 86_400_000).toISOString(), stars: 100 },
+      { date: new Date(NOW).toISOString(),                   stars: 1000 }, // +900 in 40g
+    ];
+    const histPiatta = [
+      { date: new Date(NOW - 40 * 86_400_000).toISOString(), stars: 990 },
+      { date: new Date(NOW).toISOString(),                   stars: 1000 }, // +10 in 40g
+    ];
+    expect(calcTrendingScore(repo, NOW, histAttiva))
+      .toBeGreaterThan(calcTrendingScore(repo, NOW, histPiatta));
+  });
 });
 
 // ─────────────────────────────────────────── calcBadge

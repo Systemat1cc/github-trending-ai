@@ -15,19 +15,23 @@
 /**
  * Calcola il Trending Score (0–100) di un repository.
  * Formula: log10(starsPerDay+1)*38 * (1+recencyBonus) + forksBonus*8
+ * Se viene fornita una history reale, usa recentStarGrowth per starsPerDay.
  *
  * @param {object} repo - Oggetto repository GitHub (campi: stargazers_count, forks_count, created_at, updated_at)
  * @param {number} [now=Date.now()] - Timestamp corrente in ms (iniettabile per test deterministici)
+ * @param {{date:string,stars:number}[]|null} [history=null] - Star history opzionale
  * @returns {number} Score intero tra 0 e 100
  */
-function calcTrendingScore(repo, now = Date.now()) {
+function calcTrendingScore(repo, now = Date.now(), history = null) {
   const ageMs      = Math.max(86_400_000, now - new Date(repo.created_at).getTime());
   const updatedMs  = now - new Date(repo.updated_at).getTime();
 
   const ageInDays       = ageMs / 86_400_000;
   const daysSinceUpdate = updatedMs / 86_400_000;
 
-  const starsPerDay  = repo.stargazers_count / ageInDays;
+  const starsPerDay  = (history && history.length >= 2)
+    ? recentStarGrowth(history, 30, now) / 30
+    : repo.stargazers_count / ageInDays;
   const recencyBonus = Math.max(0, 1 - daysSinceUpdate / 60);
   const forksBonus   = Math.log10((repo.forks_count || 0) + 1) * 0.15;
   const raw          = (Math.log10(starsPerDay + 1) * 38) * (1 + recencyBonus) + forksBonus * 8;
