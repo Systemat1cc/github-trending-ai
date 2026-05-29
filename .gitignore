@@ -1,0 +1,16 @@
+# GitHub token / configurazione locale con credenziali
+config.js
+
+# File di sistema Windows
+Thumbs.db
+desktop.ini
+
+# macOS
+.DS_Store
+
+# Editor
+.vscode/
+.idea/
+
+# Log temporanei
+*.log

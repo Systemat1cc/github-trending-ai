@@ -1,0 +1,23 @@
+{
+  "_description": "AI Trend Explorer — Build & Fetch Log",
+  "_version": "1.0",
+  "_note": "Questo file viene aggiornato automaticamente ad ogni fetch. I dati vengono anche salvati in localStorage del browser.",
+  "sessions": [
+    {
+      "_example": true,
+      "timestamp": "2025-01-01T12:00:00.000Z",
+      "duration_ms": 14320,
+      "categories_fetched": [
+        { "category": "ai-agents",    "repos_found": 20 },
+        { "category": "ai-skills",    "repos_found": 12 },
+        { "category": "llm-tools",    "repos_found": 20 },
+        { "category": "prompt-eng",   "repos_found": 18 },
+        { "category": "ai-frameworks","repos_found": 20 }
+      ],
+      "total_repos": 90,
+      "rate_limit_used": 15,
+      "rate_limit_remaining": 4985,
+      "errors": []
+    }
+  ]
+}

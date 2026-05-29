@@ -1,0 +1,1174 @@
+<!DOCTYPE html>
+<html lang="it" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI Trend Explorer — Trending AI Tools & Agents</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>tailwind.config = { darkMode: 'class' };</script>
+  <!-- Token config — se il file non esiste, l'app funziona comunque -->
+  <script src="config.js" onerror="window.GITHUB_TOKEN=''"></script>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; }
+
+    ::-webkit-scrollbar       { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #111827; }
+    ::-webkit-scrollbar-thumb { background: #374151; border-radius: 3px; }
+
+    .repo-card {
+      transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+    }
+    .repo-card:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 20px 40px rgba(0,0,0,0.45);
+      border-color: #4B5563;
+    }
+
+    @keyframes spin    { to { transform: rotate(360deg); } }
+    @keyframes fadeIn  { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
+
+    .spinner  { animation: spin   0.8s linear   infinite; }
+    .fade-in  { animation: fadeIn 0.25s ease    forwards; }
+
+    /* Hide scrollbar on category row */
+    #categories-bar::-webkit-scrollbar { display: none; }
+    #categories-bar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    .cat-tab {
+      transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+      white-space: nowrap;
+    }
+    .cat-tab.active {
+      background: #7C3AED;
+      color: #fff;
+      box-shadow: 0 4px 14px rgba(124,58,237,0.35);
+    }
+
+    .line-clamp-2 {
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .line-clamp-1 {
+      display: -webkit-box;
+      -webkit-line-clamp: 1;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    /* Progress bar animation */
+    #progress-bar { transition: width 0.4s ease; }
+
+    /* Token panel slide */
+    #token-panel {
+      max-height: 0;
+      overflow: hidden;
+      transition: max-height 0.3s ease;
+    }
+    #token-panel.open { max-height: 160px; }
+  </style>
+</head>
+<body class="bg-gray-950 text-gray-100 min-h-screen">
+
+<!-- ═══════════════════════════════════════════════════════ HEADER -->
+<header class="sticky top-0 z-50 bg-gray-900/95 backdrop-blur-sm border-b border-gray-800 shadow-xl">
+  <div class="max-w-7xl mx-auto px-4 h-14 flex items-center gap-4">
+
+    <!-- Logo -->
+    <a href="#" class="flex items-center gap-2 flex-shrink-0">
+      <span class="text-2xl select-none">🤖</span>
+      <div class="leading-none">
+        <div class="text-base font-bold text-white tracking-tight">AI Trend Explorer</div>
+        <div class="text-[10px] text-gray-500 font-medium">GitHub Trending AI Tools</div>
+      </div>
+    </a>
+
+    <!-- Stats (desktop) -->
+    <div class="hidden md:flex items-center gap-3 text-xs text-gray-500 flex-1 ml-4">
+      <span id="stat-count" class="text-gray-400">— repos</span>
+      <span>·</span>
+      <span id="stat-update">Mai aggiornato</span>
+      <span>·</span>
+      <span id="stat-rate" class="tabular-nums">Rate: —</span>
+    </div>
+
+    <!-- Actions -->
+    <div class="flex items-center gap-2 ml-auto">
+      <button id="btn-token" onclick="toggleTokenPanel()"
+        class="px-2.5 py-1.5 text-xs bg-gray-800 hover:bg-gray-700 border border-gray-700 rounded-lg flex items-center gap-1.5 transition font-medium">
+        🔑 <span class="hidden sm:inline">Token</span>
+      </button>
+      <button id="btn-refresh" onclick="startFetch()"
+        class="px-3 py-1.5 text-xs bg-violet-700 hover:bg-violet-600 rounded-lg flex items-center gap-1.5 transition font-semibold shadow-lg shadow-violet-900/30">
+        <span id="refresh-icon">🔄</span>
+        <span class="hidden sm:inline">Refresh Trending</span>
+      </button>
+      <button onclick="toggleDark()" title="Toggle dark mode"
+        class="px-2.5 py-1.5 text-xs bg-gray-800 hover:bg-gray-700 border border-gray-700 rounded-lg transition">
+        <span id="dark-icon">🌙</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- TOKEN PANEL -->
+  <div id="token-panel" class="border-t border-gray-800 bg-gray-900">
+    <div class="max-w-7xl mx-auto px-4 py-4 flex flex-wrap items-start gap-6">
+
+      <div class="flex-1 min-w-60">
+        <label class="block text-xs font-semibold text-gray-400 mb-2 uppercase tracking-wide">
+          GitHub Personal Access Token
+        </label>
+        <div class="flex gap-2">
+          <input type="password" id="token-input"
+            placeholder="ghp_xxxxxxxxxxxxxxxxxxxx"
+            class="flex-1 bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm font-mono
+                   focus:outline-none focus:border-violet-500 focus:ring-1 focus:ring-violet-500/30 transition"
+            oninput="state.token = this.value.trim()">
+          <button onclick="toggleTokenVis()" title="Mostra/nascondi"
+            class="px-3 bg-gray-800 border border-gray-700 rounded-lg hover:bg-gray-700 transition text-sm">👁</button>
+          <button onclick="saveToken()"
+            class="px-4 bg-emerald-700 hover:bg-emerald-600 rounded-lg text-sm font-semibold transition">
+            Salva
+          </button>
+          <button onclick="clearToken()"
+            class="px-3 bg-gray-800 border border-gray-700 rounded-lg hover:bg-gray-700 transition text-sm text-red-400">
+            ✕
+          </button>
+        </div>
+      </div>
+
+      <div class="text-xs text-gray-500 space-y-1">
+        <p>✅ <strong class="text-gray-300">Con token:</strong> 5.000 richieste/ora</p>
+        <p>⚠️ <strong class="text-gray-300">Senza token:</strong> solo 60 richieste/ora</p>
+        <p>
+          <a href="https://github.com/settings/tokens/new?scopes=public_repo&description=AI+Trend+Explorer"
+             target="_blank" rel="noopener noreferrer"
+             class="text-violet-400 hover:text-violet-300 underline underline-offset-2">
+            → Crea token (scope: public_repo)
+          </a>
+        </p>
+        <p class="text-gray-600 text-[10px]">Il token viene salvato solo in localStorage del tuo browser.</p>
+      </div>
+    </div>
+  </div>
+</header>
+
+<!-- ═══════════════════════════════════════════════════ CATEGORIES -->
+<div class="sticky top-14 z-40 bg-gray-950/95 backdrop-blur-sm border-b border-gray-800">
+  <div class="max-w-7xl mx-auto px-4 py-2.5">
+    <div id="categories-bar" class="flex gap-2 overflow-x-auto">
+      <!-- rendered by JS -->
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════════════════ FILTERS -->
+<div class="bg-gray-900 border-b border-gray-800">
+  <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap gap-2 items-center">
+
+    <!-- Search -->
+    <div class="relative flex-1 min-w-44">
+      <span class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none">🔍</span>
+      <input type="text" id="search-input" placeholder="Cerca nome, descrizione..."
+        class="w-full bg-gray-800 border border-gray-700 rounded-lg pl-9 pr-3 py-2 text-sm
+               focus:outline-none focus:border-violet-500 transition"
+        oninput="applyFilters()">
+    </div>
+
+    <!-- Language -->
+    <select id="filter-language" onchange="applyFilters()"
+      class="bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-violet-500 cursor-pointer">
+      <option value="">Linguaggio</option>
+    </select>
+
+    <!-- Min stars -->
+    <select id="filter-stars" onchange="applyFilters()"
+      class="bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-violet-500 cursor-pointer">
+      <option value="0">Qualsiasi ⭐</option>
+      <option value="100">≥ 100 ⭐</option>
+      <option value="500">≥ 500 ⭐</option>
+      <option value="1000">≥ 1K ⭐</option>
+      <option value="5000">≥ 5K ⭐</option>
+      <option value="10000">≥ 10K ⭐</option>
+    </select>
+
+    <!-- Sort -->
+    <select id="filter-sort" onchange="applyFilters()"
+      class="bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-violet-500 cursor-pointer">
+      <option value="trending">📈 Trending Score</option>
+      <option value="stars">⭐ Stelle totali</option>
+      <option value="forks">🍴 Fork</option>
+      <option value="updated">🕐 Aggiornato di recente</option>
+      <option value="newest">🆕 Più recenti</option>
+    </select>
+
+    <!-- Period -->
+    <select id="filter-period" onchange="applyFilters()"
+      class="bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-violet-500 cursor-pointer">
+      <option value="all">Sempre</option>
+      <option value="week">Ultima settimana</option>
+      <option value="month">Ultimo mese</option>
+      <option value="year">Ultimo anno</option>
+    </select>
+
+    <!-- Reset -->
+    <button onclick="resetFilters()"
+      class="px-3 py-2 text-xs text-gray-400 hover:text-gray-200 bg-gray-800 border border-gray-700 rounded-lg transition">
+      ↺ Reset
+    </button>
+
+    <!-- Downloads -->
+    <div class="flex gap-1 ml-auto">
+      <button onclick="downloadBuildLog()"
+        class="px-3 py-2 text-xs bg-gray-800 hover:bg-gray-700 border border-gray-700 rounded-lg transition flex items-center gap-1">
+        📥 Log
+      </button>
+      <button onclick="downloadReport()"
+        class="px-3 py-2 text-xs bg-gray-800 hover:bg-gray-700 border border-gray-700 rounded-lg transition flex items-center gap-1">
+        📄 Report
+      </button>
+      <button onclick="downloadJSON()"
+        class="px-3 py-2 text-xs bg-gray-800 hover:bg-gray-700 border border-gray-700 rounded-lg transition flex items-center gap-1">
+        💾 JSON
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════════════════════ MAIN -->
+<main class="max-w-7xl mx-auto px-4 py-6 min-h-[60vh]">
+
+  <!-- Loading -->
+  <div id="state-loading" style="display:none"
+    class="flex flex-col items-center justify-center py-24 gap-5">
+    <div class="spinner w-10 h-10 rounded-full border-4 border-gray-700 border-t-violet-500"></div>
+    <p id="loading-text" class="text-gray-400 text-sm text-center max-w-xs">Connessione a GitHub API...</p>
+    <div class="w-64 bg-gray-800 rounded-full h-1.5 overflow-hidden">
+      <div id="progress-bar" class="bg-violet-500 h-1.5 rounded-full" style="width:0%"></div>
+    </div>
+    <p class="text-xs text-gray-600">Non chiudere la finestra durante il caricamento</p>
+  </div>
+
+  <!-- Empty -->
+  <div id="state-empty"
+    class="flex flex-col items-center justify-center py-24 gap-4 text-center">
+    <div class="text-6xl mb-2">🔭</div>
+    <h2 class="text-xl font-semibold text-gray-300">Nessun dato ancora</h2>
+    <p class="text-gray-500 max-w-sm text-sm leading-relaxed">
+      Clicca su <strong class="text-gray-300">Refresh Trending</strong> per caricare le top AI repository da GitHub.
+      <br><br>
+      <span class="text-xs text-gray-600">
+        Suggerimento: aggiungi il tuo GitHub token per 5.000 richieste/ora
+        invece delle 60 senza autenticazione.
+      </span>
+    </p>
+    <button onclick="startFetch()"
+      class="mt-2 px-6 py-3 bg-violet-700 hover:bg-violet-600 rounded-xl font-semibold transition shadow-lg shadow-violet-900/30">
+      🚀 Carica Trending Adesso
+    </button>
+  </div>
+
+  <!-- Error -->
+  <div id="state-error" style="display:none"
+    class="flex flex-col items-center justify-center py-24 gap-4 text-center">
+    <div class="text-5xl">⚠️</div>
+    <h2 class="text-xl font-semibold text-red-400">Errore nel caricamento</h2>
+    <p id="error-message" class="text-gray-400 max-w-md text-sm leading-relaxed bg-gray-900 border border-red-900/40 rounded-xl px-5 py-3"></p>
+    <div class="flex gap-3">
+      <button onclick="startFetch()"
+        class="px-5 py-2.5 bg-violet-700 hover:bg-violet-600 rounded-lg font-medium transition">
+        🔄 Riprova
+      </button>
+      <button onclick="showState('empty')"
+        class="px-5 py-2.5 bg-gray-800 hover:bg-gray-700 border border-gray-700 rounded-lg transition text-sm">
+        Annulla
+      </button>
+    </div>
+  </div>
+
+  <!-- No results -->
+  <div id="state-noresults" style="display:none"
+    class="flex flex-col items-center justify-center py-16 gap-3 text-center">
+    <div class="text-4xl">🔍</div>
+    <p class="text-gray-400">Nessun risultato per i filtri selezionati</p>
+    <button onclick="resetFilters()" class="text-violet-400 hover:text-violet-300 text-sm underline underline-offset-2">
+      Resetta tutti i filtri
+    </button>
+  </div>
+
+  <!-- Repo grid -->
+  <div id="repo-grid" style="display:none"
+    class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+  </div>
+
+  <!-- Footer count -->
+  <div id="results-footer" style="display:none"
+    class="mt-8 text-center text-xs text-gray-600">
+    <span id="results-shown">0</span> di <span id="results-total">0</span> repository mostrati
+  </div>
+
+</main>
+
+<!-- ═══════════════════════════════════════════ TOAST CONTAINER -->
+<div id="toast-container"
+  class="fixed bottom-5 right-5 flex flex-col gap-2 z-50 pointer-events-none max-w-xs w-full">
+</div>
+
+<!-- ════════════════════════════════════════════════ MAIN SCRIPT -->
+<script>
+'use strict';
+
+// ─────────────────────────────────────────── CATEGORIES CONFIG
+
+const CATEGORIES = [
+  {
+    id: 'all', name: 'Tutti', emoji: '🌐', color: 'gray',
+    queries: []
+  },
+  {
+    id: 'ai-agents', name: 'AI Agents', emoji: '🤖', color: 'purple',
+    queries: [
+      '"ai agent" stars:>50',
+      '"llm agent" stars:>20',
+      '"autonomous agent" stars:>50'
+    ]
+  },
+  {
+    id: 'ai-skills', name: 'AI Skills', emoji: '⚡', color: 'blue',
+    queries: [
+      '"ai skill" stars:>5',
+      'topic:claude-skills',
+      '"agent skill" OR "agent plugin" stars:>20'
+    ]
+  },
+  {
+    id: 'llm-tools', name: 'LLM Tools', emoji: '🔧', color: 'green',
+    queries: [
+      'topic:llm-tools stars:>50',
+      '"llm" tool integration stars:>100',
+      'topic:openai-api stars:>200'
+    ]
+  },
+  {
+    id: 'prompt-eng', name: 'Prompt Eng.', emoji: '✍️', color: 'yellow',
+    queries: [
+      '"prompt engineering" stars:>100',
+      'topic:prompt-engineering stars:>50',
+      '"system prompt" llm stars:>50'
+    ]
+  },
+  {
+    id: 'ai-frameworks', name: 'AI Frameworks', emoji: '🏗️', color: 'red',
+    queries: [
+      '"multi-agent" framework stars:>100',
+      'topic:langchain stars:>200',
+      'topic:crewai OR topic:autogen stars:>50'
+    ]
+  }
+];
+
+const CAT_SPARK_COLORS = {
+  'ai-agents':    '#A855F7',
+  'ai-skills':    '#3B82F6',
+  'llm-tools':    '#22C55E',
+  'prompt-eng':   '#EAB308',
+  'ai-frameworks':'#EF4444',
+  'all':          '#8B5CF6',
+};
+
+const LANG_COLORS = {
+  Python:'#3776AB', JavaScript:'#F7DF1E', TypeScript:'#3178C6',
+  Go:'#00ADD8', Rust:'#CE422B', Java:'#ED8B00', 'C++':'#00599C',
+  C:'#555555', Ruby:'#CC342D', Shell:'#89E051', Kotlin:'#A97BFF',
+  Swift:'#FA7343', 'C#':'#239120', PHP:'#777BB4', Scala:'#DC322F',
+  Jupyter:'#DA5B0B', HTML:'#E34F26', CSS:'#1572B6',
+};
+
+// ─────────────────────────────────────────────────── STATE
+
+const state = {
+  token:          '',
+  repos:          [],
+  filteredRepos:  [],
+  activeCategory: 'all',
+  buildLog:       { sessions: [] },
+  lastFetchTime:  null,
+  rateLimit:      { remaining: null, limit: null, reset: null },
+  isFetching:     false,
+};
+
+// ─────────────────────────────────────────────────── INIT
+
+function init() {
+  // Load token: config.js → localStorage → empty
+  const cfgToken = (typeof GITHUB_TOKEN !== 'undefined' &&
+                    GITHUB_TOKEN &&
+                    !GITHUB_TOKEN.includes('INCOLLA') &&
+                    !GITHUB_TOKEN.includes('tuoToken'))
+    ? GITHUB_TOKEN : '';
+
+  state.token = cfgToken || localStorage.getItem('github_token') || '';
+  if (state.token) {
+    document.getElementById('token-input').value = state.token;
+    updateTokenIndicator(true);
+  }
+
+  // Config overrides
+  if (typeof AI_TREND_CONFIG !== 'undefined') {
+    state.config = AI_TREND_CONFIG;
+  } else {
+    state.config = { cacheHours: 6, maxResultsPerCategory: 20, retryAttempts: 3, retryDelayMs: 2000 };
+  }
+
+  // Restore build log
+  try {
+    const saved = localStorage.getItem('ai_trend_build_log');
+    if (saved) state.buildLog = JSON.parse(saved);
+  } catch(e) {}
+
+  // Try to load from cache
+  try {
+    const cachedRepos = localStorage.getItem('ai_trend_repos');
+    const cacheTime   = localStorage.getItem('ai_trend_fetch_time');
+    if (cachedRepos && cacheTime) {
+      const ageHours = (Date.now() - Number(cacheTime)) / 3_600_000;
+      if (ageHours < state.config.cacheHours) {
+        state.repos = JSON.parse(cachedRepos);
+        state.lastFetchTime = Number(cacheTime);
+        renderCategories();
+        applyFilters();
+        updateStats();
+        showState('grid');
+        showToast(`Cache caricata · ${Math.round(ageHours * 10) / 10}h fa`, 'info');
+        return;
+      }
+    }
+  } catch(e) {}
+
+  renderCategories();
+  showState('empty');
+}
+
+// ─────────────────────────────────────────── TOKEN MANAGEMENT
+
+function toggleTokenPanel() {
+  document.getElementById('token-panel').classList.toggle('open');
+}
+
+function toggleTokenVis() {
+  const inp = document.getElementById('token-input');
+  inp.type = inp.type === 'password' ? 'text' : 'password';
+}
+
+function saveToken() {
+  const val = document.getElementById('token-input').value.trim();
+  state.token = val;
+  if (val) {
+    localStorage.setItem('github_token', val);
+    updateTokenIndicator(true);
+    showToast('Token salvato — pronto per 5.000 req/ora ✅', 'success');
+  } else {
+    localStorage.removeItem('github_token');
+    updateTokenIndicator(false);
+    showToast('Token rimosso', 'info');
+  }
+  document.getElementById('token-panel').classList.remove('open');
+}
+
+function clearToken() {
+  document.getElementById('token-input').value = '';
+  state.token = '';
+  localStorage.removeItem('github_token');
+  updateTokenIndicator(false);
+  showToast('Token rimosso', 'info');
+  document.getElementById('token-panel').classList.remove('open');
+}
+
+function updateTokenIndicator(hasToken) {
+  const btn = document.getElementById('btn-token');
+  if (hasToken) {
+    btn.classList.add('border-emerald-700', 'text-emerald-400');
+    btn.classList.remove('border-gray-700');
+    btn.innerHTML = '🔑 <span class="hidden sm:inline">Token ✓</span>';
+  } else {
+    btn.classList.remove('border-emerald-700', 'text-emerald-400');
+    btn.classList.add('border-gray-700');
+    btn.innerHTML = '🔑 <span class="hidden sm:inline">Token</span>';
+  }
+}
+
+// ─────────────────────────────────────────────── GITHUB API
+
+function apiHeaders() {
+  const h = { 'Accept': 'application/vnd.github.v3+json' };
+  if (state.token) h['Authorization'] = `Bearer ${state.token}`;
+  return h;
+}
+
+async function fetchWithRetry(url, attempts = 3) {
+  for (let i = 0; i < attempts; i++) {
+    try {
+      const res = await fetch(url, { headers: apiHeaders() });
+
+      // Parse rate-limit headers
+      const rem   = res.headers.get('X-RateLimit-Remaining');
+      const limit = res.headers.get('X-RateLimit-Limit');
+      const reset = res.headers.get('X-RateLimit-Reset');
+      if (rem !== null) {
+        state.rateLimit = {
+          remaining: parseInt(rem),
+          limit:     parseInt(limit),
+          reset:     parseInt(reset) * 1000
+        };
+        updateStats();
+      }
+
+      // Rate-limited
+      if (res.status === 403 || res.status === 429) {
+        const waitUntil = state.rateLimit.reset;
+        if (waitUntil && Date.now() < waitUntil) {
+          const waitSec = Math.ceil((waitUntil - Date.now()) / 1000);
+          if (waitSec < 75) {
+            setLoadingText(`⏳ Rate limit — attendo ${waitSec}s prima di riprendere...`);
+            await sleep(waitSec * 1000 + 1000);
+            continue;
+          }
+        }
+        const msg = state.token
+          ? 'Rate limit GitHub raggiunto. Riprova tra qualche minuto.'
+          : 'Rate limit raggiunto (60 req/ora senza token). Aggiungi un token GitHub o riprova tra ~1 ora.';
+        throw new Error(msg);
+      }
+
+      if (!res.ok) throw new Error(`GitHub API ${res.status}: ${res.statusText}`);
+      return await res.json();
+
+    } catch (err) {
+      if (i === attempts - 1) throw err;
+      await sleep(state.config.retryDelayMs * (i + 1));
+    }
+  }
+}
+
+async function fetchCategoryRepos(cat, onQueryDone) {
+  const seen   = new Map();
+  const maxPer = state.config.maxResultsPerCategory;
+
+  for (let qi = 0; qi < cat.queries.length; qi++) {
+    const q = cat.queries[qi];
+    setLoadingText(`Caricando ${cat.name}: ${q}...`);
+
+    try {
+      const url = `https://api.github.com/search/repositories?q=${encodeURIComponent(q)}&sort=stars&order=desc&per_page=${maxPer}`;
+      const data = await fetchWithRetry(url, state.config.retryAttempts);
+
+      if (data.items) {
+        for (const repo of data.items) {
+          if (!seen.has(repo.id)) {
+            seen.set(repo.id, {
+              ...repo,
+              category:      cat.id,
+              categoryName:  cat.name,
+              trendingScore: calcTrendingScore(repo),
+              badge:         calcBadge(repo),
+              sparkline:     genSparklineData(repo),
+            });
+          }
+        }
+      }
+    } catch (e) {
+      // Log error but continue fetching other queries
+      console.warn(`Query failed [${cat.name}] "${q}":`, e.message);
+    }
+
+    onQueryDone && onQueryDone();
+
+    // Polite delay between queries
+    if (qi < cat.queries.length - 1) await sleep(350);
+  }
+
+  return [...seen.values()]
+    .sort((a, b) => b.trendingScore - a.trendingScore)
+    .slice(0, maxPer);
+}
+
+// ─────────────────────────────────────────────── FETCH FLOW
+
+async function startFetch() {
+  if (state.isFetching) return;
+  state.isFetching = true;
+
+  const btnRefresh = document.getElementById('btn-refresh');
+  btnRefresh.disabled = true;
+  document.getElementById('refresh-icon').textContent = '⏳';
+
+  showState('loading');
+  setProgress(2);
+
+  const sessionStart  = Date.now();
+  const rateBefore    = state.rateLimit.remaining;
+  const sessionEntry  = {
+    timestamp:          new Date().toISOString(),
+    duration_ms:        0,
+    categories_fetched: [],
+    total_repos:        0,
+    rate_limit_used:    null,
+    rate_limit_remaining: null,
+    errors:             [],
+  };
+
+  try {
+    const catsToFetch  = CATEGORIES.filter(c => c.id !== 'all');
+    const totalQueries = catsToFetch.reduce((s, c) => s + c.queries.length, 0);
+    let   queriesDone  = 0;
+    const allRepos     = new Map();
+
+    for (const cat of catsToFetch) {
+      const repos = await fetchCategoryRepos(cat, () => {
+        queriesDone++;
+        setProgress(5 + (queriesDone / totalQueries) * 88);
+      });
+
+      sessionEntry.categories_fetched.push({
+        category:    cat.id,
+        repos_found: repos.length,
+      });
+
+      for (const r of repos) {
+        if (!allRepos.has(r.id)) allRepos.set(r.id, r);
+      }
+    }
+
+    setProgress(96);
+
+    state.repos         = [...allRepos.values()];
+    state.lastFetchTime = Date.now();
+
+    // Persist
+    localStorage.setItem('ai_trend_repos',      JSON.stringify(state.repos));
+    localStorage.setItem('ai_trend_fetch_time', String(state.lastFetchTime));
+
+    // Finalise log entry
+    sessionEntry.duration_ms        = Date.now() - sessionStart;
+    sessionEntry.total_repos        = state.repos.length;
+    sessionEntry.rate_limit_remaining = state.rateLimit.remaining;
+    if (rateBefore !== null && state.rateLimit.remaining !== null)
+      sessionEntry.rate_limit_used = rateBefore - state.rateLimit.remaining;
+
+    state.buildLog.sessions.unshift(sessionEntry);
+    if (state.buildLog.sessions.length > 50) state.buildLog.sessions.length = 50;
+    localStorage.setItem('ai_trend_build_log', JSON.stringify(state.buildLog));
+
+    setProgress(100);
+    renderCategories();
+    applyFilters();
+    updateStats();
+    showState('grid');
+
+    const secs = (sessionEntry.duration_ms / 1000).toFixed(1);
+    showToast(`✅ ${state.repos.length} repository caricati in ${secs}s`, 'success');
+
+  } catch (err) {
+    console.error(err);
+    sessionEntry.errors.push(err.message);
+    sessionEntry.duration_ms = Date.now() - sessionStart;
+    state.buildLog.sessions.unshift(sessionEntry);
+    localStorage.setItem('ai_trend_build_log', JSON.stringify(state.buildLog));
+
+    document.getElementById('error-message').textContent = err.message;
+    showState('error');
+    showToast('Errore durante il caricamento', 'error');
+  } finally {
+    state.isFetching = false;
+    btnRefresh.disabled = false;
+    document.getElementById('refresh-icon').textContent = '🔄';
+  }
+}
+
+// ─────────────────────────────────────────── DATA PROCESSING
+
+function calcTrendingScore(repo) {
+  const now        = Date.now();
+  const ageMs      = Math.max(86_400_000, now - new Date(repo.created_at).getTime());
+  const updatedMs  = now - new Date(repo.updated_at).getTime();
+
+  const ageInDays       = ageMs / 86_400_000;
+  const daysSinceUpdate = updatedMs / 86_400_000;
+
+  const starsPerDay   = repo.stargazers_count / ageInDays;
+  const recencyBonus  = Math.max(0, 1 - daysSinceUpdate / 60);
+  const forksBonus    = Math.log10(repo.forks_count + 1) * 0.15;
+  const raw           = (Math.log10(starsPerDay + 1) * 38) * (1 + recencyBonus) + forksBonus * 8;
+
+  return Math.min(100, Math.max(0, Math.round(raw)));
+}
+
+function calcBadge(repo) {
+  const now         = Date.now();
+  const hoursAgo    = (now - new Date(repo.updated_at).getTime()) / 3_600_000;
+  const daysOld     = (now - new Date(repo.created_at).getTime()) / 86_400_000;
+  const stars       = repo.stargazers_count;
+
+  if (stars >= 10_000)
+    return { text: '🏆 All-Time Top', cls: 'bg-yellow-950 text-yellow-300 border border-yellow-700/60' };
+  if (hoursAgo <= 48 && stars >= 500)
+    return { text: '🔥 Hot Today',    cls: 'bg-red-950 text-red-300 border border-red-700/60' };
+  if (daysOld <= 60 && stars >= 100)
+    return { text: '⚡ Rising',        cls: 'bg-blue-950 text-blue-300 border border-blue-700/60' };
+  return null;
+}
+
+function genSparklineData(repo) {
+  // Deterministic 8-point series using repo.id as a seed
+  const id      = repo.id;
+  const stars   = repo.stargazers_count;
+  const ageMs   = Math.max(86_400_000, Date.now() - new Date(repo.created_at).getTime());
+  const avgDay  = stars / (ageMs / 86_400_000);
+  const pts     = [];
+
+  for (let i = 0; i < 8; i++) {
+    const noise = (Math.sin(id * 0.00137 + i * 1.618) + 1) / 2;  // 0–1
+    pts.push(Math.max(0, Math.round(avgDay * (0.35 + noise * 1.3))));
+  }
+  return pts;
+}
+
+function sparklineSVG(data, color) {
+  if (!data || data.length < 2) return '';
+  const W = 72, H = 28, P = 2;
+  const max   = Math.max(...data, 1);
+  const min   = Math.min(...data);
+  const range = max - min || 1;
+
+  const pts = data.map((v, i) => {
+    const x = P + (i / (data.length - 1)) * (W - P * 2);
+    const y = H - P - ((v - min) / range) * (H - P * 2);
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  });
+
+  const lastPt  = pts[pts.length - 1];
+  const [lx, ly] = lastPt.split(',').map(Number);
+  const area    = `${P},${H - P} ${pts.join(' ')} ${W - P},${H - P}`;
+
+  return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">
+    <polygon points="${area}" fill="${color}" opacity="0.12"/>
+    <polyline points="${pts.join(' ')}" fill="none" stroke="${color}" stroke-width="1.5"
+              stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="2.2" fill="${color}"/>
+  </svg>`;
+}
+
+// ──────────────────────────────────────────── FILTERS / SORT
+
+function applyFilters() {
+  const search   = document.getElementById('search-input').value.toLowerCase();
+  const lang     = document.getElementById('filter-language').value;
+  const minStars = parseInt(document.getElementById('filter-stars').value) || 0;
+  const sortBy   = document.getElementById('filter-sort').value;
+  const period   = document.getElementById('filter-period').value;
+
+  const periodMs = { all: Infinity, week: 7*86_400_000, month: 30*86_400_000, year: 365*86_400_000 };
+  const maxAge   = periodMs[period] ?? Infinity;
+  const now      = Date.now();
+
+  let filtered = state.repos.filter(r => {
+    if (state.activeCategory !== 'all' && r.category !== state.activeCategory) return false;
+    if (lang && r.language !== lang) return false;
+    if (r.stargazers_count < minStars) return false;
+    if (maxAge !== Infinity && now - new Date(r.updated_at).getTime() > maxAge) return false;
+    if (search) {
+      const hay = `${r.full_name} ${r.description || ''}`.toLowerCase();
+      if (!hay.includes(search)) return false;
+    }
+    return true;
+  });
+
+  switch (sortBy) {
+    case 'stars':   filtered.sort((a, b) => b.stargazers_count - a.stargazers_count); break;
+    case 'forks':   filtered.sort((a, b) => b.forks_count      - a.forks_count);      break;
+    case 'updated': filtered.sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at)); break;
+    case 'newest':  filtered.sort((a, b) => new Date(b.created_at) - new Date(a.created_at)); break;
+    default:        filtered.sort((a, b) => b.trendingScore - a.trendingScore);
+  }
+
+  state.filteredRepos = filtered;
+  refreshLanguageFilter();
+  renderRepos();
+}
+
+function resetFilters() {
+  document.getElementById('search-input').value   = '';
+  document.getElementById('filter-language').value = '';
+  document.getElementById('filter-stars').value    = '0';
+  document.getElementById('filter-sort').value     = 'trending';
+  document.getElementById('filter-period').value   = 'all';
+  applyFilters();
+}
+
+function refreshLanguageFilter() {
+  const select  = document.getElementById('filter-language');
+  const current = select.value;
+  const langs   = [...new Set(state.repos.map(r => r.language).filter(Boolean))].sort();
+  select.innerHTML = '<option value="">Linguaggio</option>' +
+    langs.map(l => `<option value="${l}"${l === current ? ' selected' : ''}>${l}</option>`).join('');
+}
+
+// ───────────────────────────────────────────────── RENDERING
+
+function renderCategories() {
+  const bar = document.getElementById('categories-bar');
+  bar.innerHTML = CATEGORIES.map(cat => {
+    const count   = cat.id === 'all'
+      ? state.repos.length
+      : state.repos.filter(r => r.category === cat.id).length;
+    const isActive = state.activeCategory === cat.id;
+
+    const baseClasses = 'cat-tab px-3 py-1.5 rounded-lg text-sm font-medium flex items-center gap-1.5 border';
+    const activeClass = 'active border-violet-600';
+    const inactiveClass = {
+      gray:   'bg-gray-800/70 border-gray-700 text-gray-300 hover:bg-gray-700',
+      purple: 'bg-purple-950/50 border-purple-900/50 text-purple-300 hover:bg-purple-900/40',
+      blue:   'bg-blue-950/50 border-blue-900/50 text-blue-300 hover:bg-blue-900/40',
+      green:  'bg-green-950/50 border-green-900/50 text-green-300 hover:bg-green-900/40',
+      yellow: 'bg-yellow-950/50 border-yellow-900/50 text-yellow-300 hover:bg-yellow-900/40',
+      red:    'bg-red-950/50 border-red-900/50 text-red-300 hover:bg-red-900/40',
+    }[cat.color] || '';
+
+    return `<button onclick="setCategory('${cat.id}')"
+      class="${baseClasses} ${isActive ? activeClass : inactiveClass}">
+      <span>${cat.emoji}</span>
+      <span>${cat.name}</span>
+      ${count > 0 ? `<span class="opacity-60 text-xs">(${count})</span>` : ''}
+    </button>`;
+  }).join('');
+}
+
+function setCategory(id) {
+  state.activeCategory = id;
+  renderCategories();
+  applyFilters();
+}
+
+function renderRepos() {
+  const grid      = document.getElementById('repo-grid');
+  const noResults = document.getElementById('state-noresults');
+  const footer    = document.getElementById('results-footer');
+
+  if (state.filteredRepos.length === 0 && state.repos.length > 0) {
+    grid.style.display      = 'none';
+    noResults.style.display = 'flex';
+    footer.style.display    = 'none';
+    return;
+  }
+
+  noResults.style.display = 'none';
+  grid.style.display      = 'grid';
+  footer.style.display    = 'block';
+
+  document.getElementById('results-shown').textContent = state.filteredRepos.length;
+  document.getElementById('results-total').textContent  = state.repos.length;
+
+  grid.innerHTML = state.filteredRepos
+    .map((repo, idx) => renderCard(repo, idx))
+    .join('');
+}
+
+function renderCard(repo, idx) {
+  const cat     = CATEGORIES.find(c => c.id === repo.category) || CATEGORIES[0];
+  const color   = CAT_SPARK_COLORS[repo.category] || '#8B5CF6';
+  const svg     = sparklineSVG(repo.sparkline, color);
+  const badge   = repo.badge;
+  const langCol = LANG_COLORS[repo.language] || '#6B7280';
+
+  const catColors = {
+    purple: 'bg-purple-950/60 text-purple-300 border-purple-800/50',
+    blue:   'bg-blue-950/60   text-blue-300   border-blue-800/50',
+    green:  'bg-green-950/60  text-green-300  border-green-800/50',
+    yellow: 'bg-yellow-950/60 text-yellow-300 border-yellow-800/50',
+    red:    'bg-red-950/60    text-red-300    border-red-800/50',
+    gray:   'bg-gray-800/60   text-gray-300   border-gray-700/50',
+  };
+  const catChipCls = `${catColors[cat.color] || catColors.gray} px-2 py-0.5 rounded-full text-xs font-medium border`;
+
+  const topics = (repo.topics || [])
+    .slice(0, 4)
+    .map(t => `<span class="px-1.5 py-0.5 bg-gray-800 text-gray-500 rounded text-[10px] font-mono">${t}</span>`)
+    .join('');
+
+  const license = repo.license?.spdx_id || repo.license?.name || null;
+
+  return `<article class="repo-card fade-in bg-gray-900 border border-gray-800 rounded-xl p-4 flex flex-col gap-3"
+    style="animation-delay:${Math.min(idx * 25, 400)}ms">
+
+    <!-- TOP: badge + category -->
+    <div class="flex flex-wrap items-start justify-between gap-1.5">
+      <div class="flex flex-wrap gap-1">
+        ${badge ? `<span class="${badge.cls} px-2 py-0.5 rounded-full text-[11px] font-semibold">${badge.text}</span>` : ''}
+        <span class="${catChipCls}">${cat.emoji} ${cat.name}</span>
+      </div>
+      ${repo.language
+        ? `<span class="flex items-center gap-1 text-xs text-gray-500 flex-shrink-0">
+             <span style="color:${langCol};font-size:10px">●</span>${repo.language}
+           </span>`
+        : ''}
+    </div>
+
+    <!-- NAME + DESCRIPTION -->
+    <div>
+      <a href="${repo.html_url}" target="_blank" rel="noopener"
+         class="text-sm font-semibold text-gray-100 hover:text-violet-400 transition line-clamp-1"
+         title="${repo.full_name}">
+        ${repo.full_name}
+      </a>
+      <p class="text-xs text-gray-500 mt-1 leading-relaxed line-clamp-2">
+        ${repo.description || '<em>Nessuna descrizione</em>'}
+      </p>
+    </div>
+
+    <!-- TOPICS -->
+    ${topics ? `<div class="flex flex-wrap gap-1">${topics}</div>` : ''}
+
+    <!-- STATS ROW -->
+    <div class="flex items-center gap-4 text-xs text-gray-400 mt-auto">
+      <span title="Stelle" class="flex items-center gap-1">
+        ⭐ <strong class="text-gray-200">${fmtNum(repo.stargazers_count)}</strong>
+      </span>
+      <span title="Fork" class="flex items-center gap-1">
+        🍴 <strong class="text-gray-200">${fmtNum(repo.forks_count)}</strong>
+      </span>
+      ${license ? `<span class="ml-auto text-gray-600 truncate" title="Licenza">${license}</span>` : ''}
+    </div>
+
+    <!-- SPARKLINE + LINK -->
+    <div class="flex items-end justify-between pt-3 border-t border-gray-800/70">
+      <div>
+        <div title="Attività stimata (7 giorni)">${svg}</div>
+        <div class="text-[10px] text-gray-700 mt-0.5 flex items-center gap-1.5">
+          <span>7d est.</span>
+          <span class="text-violet-700 font-semibold">Score ${repo.trendingScore}</span>
+        </div>
+      </div>
+      <div class="text-right flex flex-col items-end gap-1.5">
+        <span class="text-[10px] text-gray-600">agg. ${timeAgo(repo.updated_at)}</span>
+        <a href="${repo.html_url}" target="_blank" rel="noopener"
+           class="px-3 py-1.5 bg-violet-900/50 hover:bg-violet-700 text-violet-300 hover:text-white
+                  rounded-lg text-xs font-medium transition border border-violet-800/50 hover:border-violet-600">
+          GitHub →
+        </a>
+      </div>
+    </div>
+  </article>`;
+}
+
+// ────────────────────────────────────── DOWNLOAD / EXPORT
+
+function downloadBuildLog() {
+  const payload = {
+    ...state.buildLog,
+    exported_at:   new Date().toISOString(),
+    total_sessions: state.buildLog.sessions.length,
+    cache_info: {
+      repos_cached: state.repos.length,
+      last_fetch:   state.lastFetchTime ? new Date(state.lastFetchTime).toISOString() : null,
+    },
+  };
+  dlFile('build_log.json', JSON.stringify(payload, null, 2), 'application/json');
+  showToast('build_log.json scaricato', 'success');
+}
+
+function downloadReport() {
+  const today   = new Date().toISOString().slice(0, 10);
+  const last    = state.buildLog.sessions[0];
+
+  const catSection = CATEGORIES.filter(c => c.id !== 'all').map(cat => {
+    const repos = state.repos.filter(r => r.category === cat.id);
+    const top   = repos.slice(0, 5)
+      .map((r, i) => `${i + 1}. [${r.full_name}](${r.html_url}) — ⭐ ${fmtNum(r.stargazers_count)} | Score: ${r.trendingScore}`)
+      .join('\n');
+    return `### ${cat.emoji} ${cat.name}\n_(${repos.length} repository trovati)_\n\n${top || '_Nessun dato_'}`;
+  }).join('\n\n---\n\n');
+
+  const topTrending = [...state.repos]
+    .sort((a, b) => b.trendingScore - a.trendingScore)
+    .slice(0, 10)
+    .map((r, i) => `${i + 1}. [${r.full_name}](${r.html_url}) — ⭐ ${fmtNum(r.stargazers_count)} | 📈 ${r.trendingScore}`)
+    .join('\n');
+
+  const langDist = [...new Map(
+    state.repos.map(r => [r.language, state.repos.filter(x => x.language === r.language).length])
+  ).entries()]
+    .filter(([l]) => l)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 8)
+    .map(([l, n]) => `- **${l}**: ${n} repository`)
+    .join('\n');
+
+  const md = `# AI Trend Explorer — Report Giornaliero
+**Data:** ${today}
+
+## 📊 Sommario
+
+| Metrica | Valore |
+|---------|--------|
+| Repository totali | ${state.repos.length} |
+| Categorie analizzate | ${CATEGORIES.length - 1} |
+| Ultimo aggiornamento | ${state.lastFetchTime ? new Date(state.lastFetchTime).toLocaleString('it-IT') : 'N/A'} |
+${last ? `| Durata fetch | ${(last.duration_ms / 1000).toFixed(1)}s |
+| Rate limit usato | ${last.rate_limit_used ?? 'N/A'} richieste |` : ''}
+
+---
+
+## 🏆 Top 10 Trending (Score)
+
+${topTrending}
+
+---
+
+## 📂 Dettaglio per Categoria
+
+${catSection}
+
+---
+
+## 💻 Distribuzione Linguaggi
+
+${langDist}
+
+---
+
+_Generato da [AI Trend Explorer](index.html) il ${new Date().toLocaleString('it-IT')}_
+`;
+
+  dlFile(`fetch_report_${today}.md`, md, 'text/markdown');
+  showToast(`fetch_report_${today}.md scaricato`, 'success');
+}
+
+function downloadJSON() {
+  const today = new Date().toISOString().slice(0, 10);
+  const payload = {
+    fetched_at:    new Date().toISOString(),
+    total:         state.repos.length,
+    repositories:  state.filteredRepos.length > 0 ? state.filteredRepos : state.repos,
+  };
+  dlFile(`trending_${today}.json`, JSON.stringify(payload, null, 2), 'application/json');
+  showToast(`trending_${today}.json scaricato`, 'success');
+}
+
+function dlFile(name, content, mime) {
+  const blob = new Blob([content], { type: mime });
+  const url  = URL.createObjectURL(blob);
+  const a    = Object.assign(document.createElement('a'), { href: url, download: name });
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+// ───────────────────────────────────────────── UI HELPERS
+
+function showState(which) {
+  // which: 'loading' | 'empty' | 'error' | 'grid'
+  const STATES = ['loading', 'empty', 'error'];
+  STATES.forEach(s => {
+    document.getElementById(`state-${s}`).style.display = s === which ? 'flex' : 'none';
+  });
+  const showGrid = which === 'grid';
+  document.getElementById('repo-grid').style.display     = showGrid ? 'grid' : 'none';
+  document.getElementById('results-footer').style.display = showGrid ? 'block' : 'none';
+  if (!showGrid) {
+    document.getElementById('state-noresults').style.display = 'none';
+  }
+}
+
+function setLoadingText(txt) {
+  document.getElementById('loading-text').textContent = txt;
+}
+
+function setProgress(pct) {
+  document.getElementById('progress-bar').style.width = `${pct}%`;
+}
+
+function updateStats() {
+  document.getElementById('stat-count').textContent =
+    `${state.repos.length} repos`;
+  document.getElementById('stat-update').textContent =
+    state.lastFetchTime ? `Agg. ${timeAgoMs(state.lastFetchTime)}` : 'Mai aggiornato';
+
+  const { remaining, limit } = state.rateLimit;
+  if (remaining !== null) {
+    const pct = Math.round((remaining / limit) * 100);
+    const cls = pct < 20 ? 'text-red-400' : pct < 50 ? 'text-yellow-400' : 'text-emerald-400';
+    document.getElementById('stat-rate').innerHTML =
+      `Rate: <span class="${cls}">${remaining}/${limit}</span>`;
+  }
+}
+
+function toggleDark() {
+  const isDark = document.documentElement.classList.toggle('dark');
+  document.getElementById('dark-icon').textContent = isDark ? '🌙' : '☀️';
+  localStorage.setItem('dark_mode', isDark ? '1' : '0');
+}
+
+// ──────────────────────────────────────── TOAST SYSTEM
+
+function showToast(msg, type = 'info') {
+  const palette = {
+    success: 'bg-emerald-950 border-emerald-800 text-emerald-200',
+    error:   'bg-red-950 border-red-800 text-red-200',
+    info:    'bg-gray-800 border-gray-700 text-gray-200',
+  };
+  const icon = { success: '✅', error: '❌', info: 'ℹ️' };
+
+  const el = document.createElement('div');
+  el.className = `fade-in pointer-events-auto flex items-center gap-2 px-4 py-3 rounded-xl
+    border text-sm shadow-2xl ${palette[type] || palette.info}`;
+  el.innerHTML = `<span>${icon[type] || '·'}</span><span>${msg}</span>`;
+
+  const container = document.getElementById('toast-container');
+  container.appendChild(el);
+  setTimeout(() => {
+    el.style.transition = 'opacity 0.3s';
+    el.style.opacity = '0';
+    setTimeout(() => el.remove(), 350);
+  }, 4000);
+}
+
+// ────────────────────────────────────────── FORMATTERS
+
+function fmtNum(n) {
+  if (n >= 1_000_000) return (n / 1_000_000).toFixed(1) + 'M';
+  if (n >= 1_000)     return (n / 1_000).toFixed(1) + 'k';
+  return String(n);
+}
+
+function timeAgo(dateStr) {
+  const sec = Math.floor((Date.now() - new Date(dateStr)) / 1000);
+  if (sec < 60)     return 'poco fa';
+  if (sec < 3600)   return `${Math.floor(sec / 60)}min fa`;
+  if (sec < 86400)  return `${Math.floor(sec / 3600)}h fa`;
+  if (sec < 2_592_000) return `${Math.floor(sec / 86400)}g fa`;
+  return new Date(dateStr).toLocaleDateString('it-IT', { month: 'short', year: '2-digit' });
+}
+
+function timeAgoMs(ms) {
+  const sec = Math.floor((Date.now() - ms) / 1000);
+  if (sec < 60)    return 'poco fa';
+  if (sec < 3600)  return `${Math.floor(sec / 60)} min fa`;
+  if (sec < 86400) return `${Math.floor(sec / 3600)} ore fa`;
+  return `${Math.floor(sec / 86400)} giorni fa`;
+}
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+// ────────────────────────────────────────── BOOTSTRAP
+
+// Restore dark-mode preference
+if (localStorage.getItem('dark_mode') === '0') {
+  document.documentElement.classList.remove('dark');
+}
+
+document.addEventListener('DOMContentLoaded', init);
+</script>
+</body>
+</html>
