@@ -215,6 +215,7 @@ function samplePages(totalPages, sampleCount = 8) {
   const cap = Math.min(Math.max(0, totalPages), MAX);
   if (cap <= 0) return [];
   if (cap <= sampleCount) return Array.from({ length: cap }, (_, i) => i + 1);
+  if (sampleCount <= 1) return [1];
 
   const pages = new Set();
   for (let i = 0; i < sampleCount; i++) {

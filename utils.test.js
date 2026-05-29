@@ -331,6 +331,11 @@ describe('applyFilters', () => {
 
 // ─────────────────────────────────────────── samplePages
 describe('samplePages', () => {
+  it('ritorna [] per totalPages <= 0', () => {
+    expect(samplePages(0, 8)).toEqual([]);
+    expect(samplePages(-5, 8)).toEqual([]);
+  });
+
   it('ritorna tutte le pagine se totalPages <= sampleCount', () => {
     expect(samplePages(5, 8)).toEqual([1, 2, 3, 4, 5]);
     expect(samplePages(8, 8)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
@@ -338,7 +343,7 @@ describe('samplePages', () => {
 
   it('campiona sampleCount pagine equispaziate per totalPages grande', () => {
     const pages = samplePages(100, 8);
-    expect(pages.length).toBeLessThanOrEqual(8);
+    expect(pages.length).toBe(8);
     expect(pages[0]).toBe(1);
     expect(pages[pages.length - 1]).toBe(100);
     for (let i = 1; i < pages.length; i++) expect(pages[i]).toBeGreaterThan(pages[i - 1]);
