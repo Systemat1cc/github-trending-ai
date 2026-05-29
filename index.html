@@ -1336,7 +1336,8 @@ function toggleDataMode() {
   localStorage.setItem('ai_trend_data_mode', state.dataMode);
   updateDataModeLabel();
   if (state.dataMode === 'real' && !state.token) {
-    showTokenBanner();
+    showTokenBanner();  // l'avviso è già esaustivo: niente toast aggiuntivo
+    return;
   }
   showToast(`Modalità ${state.dataMode === 'real' ? 'reale' : 'stimata'} — clicca 🔄 Refresh per applicare`, 'success');
 }
