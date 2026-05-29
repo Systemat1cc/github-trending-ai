@@ -256,6 +256,7 @@ function interpolateStars(history, t) {
  */
 function starHistoryToSparkline(history, points = 8) {
   if (!history || history.length < 2) return [];
+  if (points < 2) return [Math.max(0, Math.round(history[history.length - 1].stars))];
   const t0   = new Date(history[0].date).getTime();
   const t1   = new Date(history[history.length - 1].date).getTime();
   const span = (t1 - t0) || 1;
