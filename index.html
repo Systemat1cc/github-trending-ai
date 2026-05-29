@@ -396,6 +396,7 @@ const state = {
   lastFetchTime:  null,
   rateLimit:      { remaining: null, limit: null, reset: null },
   isFetching:     false,
+  dataMode:       'real',
 };
 
 // ─────────────────────────────────────────────────── INIT
@@ -409,6 +410,8 @@ function init() {
     ? GITHUB_TOKEN : '';
 
   state.token = cfgToken || localStorage.getItem('github_token') || '';
+  // Modalità dati: 'real' (default) o 'estimated'
+  state.dataMode = localStorage.getItem('ai_trend_data_mode') || 'real';
   if (state.token) {
     document.getElementById('token-input').value = state.token;
     updateTokenIndicator(true);
@@ -418,8 +421,12 @@ function init() {
   if (typeof AI_TREND_CONFIG !== 'undefined') {
     state.config = AI_TREND_CONFIG;
   } else {
-    state.config = { cacheHours: 6, maxResultsPerCategory: 20, retryAttempts: 3, retryDelayMs: 2000 };
+    state.config = { cacheHours: 6, maxResultsPerCategory: 20, retryAttempts: 3, retryDelayMs: 2000,
+                     realStarHistory: true, starHistorySamplePoints: 8, starHistoryCacheDays: 7 };
   }
+  state.config.realStarHistory         = state.config.realStarHistory         ?? true;
+  state.config.starHistorySamplePoints = state.config.starHistorySamplePoints ?? 8;
+  state.config.starHistoryCacheDays    = state.config.starHistoryCacheDays    ?? 7;
 
   // Restore build log
   try {
