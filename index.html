@@ -630,6 +630,33 @@ async function fetchStarHistory(repo) {
   return { history: points, partial };
 }
 
+function getCachedStarHistory(repo) {
+  try {
+    const raw = localStorage.getItem(`ai_trend_starhist_${repo.id}`);
+    if (!raw) return null;
+    const c = JSON.parse(raw);
+    const ageDays = (Date.now() - c.fetchedAt) / 86_400_000;
+    if (ageDays > (state.config.starHistoryCacheDays || 7)) return null;
+    // refetch se le stelle sono cambiate sensibilmente (nuovi dati recenti)
+    const drift = c.stars ? Math.abs(repo.stargazers_count - c.stars) / c.stars : 1;
+    if (drift > 0.02) return null;
+    return c; // { fetchedAt, stars, partial, history }
+  } catch { return null; }
+}
+
+function setCachedStarHistory(repo, history, partial) {
+  try {
+    localStorage.setItem(`ai_trend_starhist_${repo.id}`, JSON.stringify({
+      fetchedAt: Date.now(),
+      stars:     repo.stargazers_count,
+      partial,
+      history,
+    }));
+  } catch (e) {
+    console.warn('cache star history fallita (localStorage pieno?):', e.message);
+  }
+}
+
 // ─────────────────────────────────────────────── FETCH FLOW
 
 async function startFetch() {
