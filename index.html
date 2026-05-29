@@ -580,6 +580,7 @@ async function fetchCategoryRepos(cat, onQueryDone) {
               trendingScore: calcTrendingScore(repo),
               badge:         calcBadge(repo),
               sparkline:     genSparklineData(repo),
+              dataMode:      'estimated',
             });
           }
         }
@@ -659,6 +660,49 @@ function setCachedStarHistory(repo, history, partial) {
 
 // ─────────────────────────────────────────────── FETCH FLOW
 
+/**
+ * Arricchisce i repo con star history reale (campionata), con concorrenza limitata.
+ * Errore per-repo → mantiene lo sparkline stimato e dataMode 'estimated'.
+ */
+async function enrichStarHistory(repos, onProgress) {
+  const CONCURRENCY = 3;
+  const queue = [...repos];
+  let done = 0;
+  const total = repos.length;
+
+  async function worker() {
+    while (queue.length) {
+      const repo = queue.shift();
+      try {
+        let cached = getCachedStarHistory(repo);
+        let history, partial;
+        if (cached) {
+          history = cached.history; partial = cached.partial;
+        } else {
+          const r = await fetchStarHistory(repo);
+          history = r.history; partial = r.partial;
+          setCachedStarHistory(repo, history, partial);
+        }
+        const spark = starHistoryToSparkline(history, 8);
+        if (spark.length >= 2) {
+          repo.sparkline     = spark;
+          repo.dataMode      = partial ? 'partial' : 'real';
+          repo.trendingScore = calcTrendingScore(repo, history);
+        } else {
+          repo.dataMode = 'estimated'; // mantiene sparkline stimato già presente
+        }
+      } catch (e) {
+        repo.dataMode = 'estimated';
+        console.warn('star history fallita per', repo.full_name, e.message);
+      }
+      done++;
+      onProgress && onProgress(done, total);
+    }
+  }
+
+  await Promise.all(Array.from({ length: CONCURRENCY }, worker));
+}
+
 async function startFetch() {
   if (state.isFetching) return;
   state.isFetching = true;
@@ -691,7 +735,7 @@ async function startFetch() {
     for (const cat of catsToFetch) {
       const repos = await fetchCategoryRepos(cat, () => {
         queriesDone++;
-        setProgress(5 + (queriesDone / totalQueries) * 88);
+        setProgress(5 + (queriesDone / totalQueries) * 35);
       });
 
       sessionEntry.categories_fetched.push({
@@ -704,10 +748,26 @@ async function startFetch() {
       }
     }
 
-    setProgress(96);
-
     state.repos         = [...allRepos.values()];
     state.lastFetchTime = Date.now();
+
+    // Fase star history reale (richiede token + modalità 'real')
+    const wantReal = state.config.realStarHistory !== false && state.dataMode === 'real';
+    if (wantReal && state.token) {
+      setLoadingText('Recupero star history reale...');
+      await enrichStarHistory(state.repos, (d, t) => {
+        setLoadingText(`Star history reale… ${d}/${t}`);
+        setProgress(40 + (d / t) * 56);
+      });
+      sessionEntry.star_history = {
+        repos_real:      state.repos.filter(r => r.dataMode === 'real').length,
+        repos_partial:   state.repos.filter(r => r.dataMode === 'partial').length,
+        repos_estimated: state.repos.filter(r => r.dataMode === 'estimated').length,
+      };
+    } else if (wantReal && !state.token) {
+      showTokenBanner();
+    }
+    setProgress(96);
 
     // Persist
     localStorage.setItem('ai_trend_repos',      JSON.stringify(state.repos));
@@ -1250,6 +1310,10 @@ function showToast(msg, type = 'info') {
     el.style.opacity = '0';
     setTimeout(() => el.remove(), 350);
   }, 4000);
+}
+
+function showTokenBanner() {
+  showToast('Aggiungi un token GitHub per la star history reale (icona 🔑). Uso dati stimati.', 'error');
 }
 
 // ────────────────────────────────────────── FORMATTERS
